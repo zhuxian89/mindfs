@@ -5,11 +5,6 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>我的节点 · 随风 relay</title>
   {{template "styles"}}
-  <style>
-    #opening-node { margin: auto; text-align: center; animation: none; }
-    #opening-node::backdrop { background: var(--bg, #edf2e8); }
-    #opening-title { overflow-wrap: anywhere; margin: 0 0 20px; }
-  </style>
 </head>
 <body>
 <header class="topbar">
@@ -30,12 +25,12 @@
     </div>
   </div>
   <section class="node-board" aria-label="已绑定的设备">
-    <div id="load-notice" class="load-notice" hidden><div class="notice error"><p id="load-error" role="alert"></p><button type="button" data-refresh>重新加载</button></div></div>
     <div id="list-heading" class="list-heading" aria-hidden="true"><span>节点</span><span>连接状态</span><span>最近连接</span><span>访问节点</span></div>
     <ul id="nodes" class="nodes" aria-label="节点列表" aria-busy="true">
       <li class="loading-row" aria-hidden="true"><span class="skeleton"></span><span class="skeleton short"></span></li>
       <li class="loading-row" aria-hidden="true"><span class="skeleton"></span><span class="skeleton short"></span></li>
     </ul>
+    <div id="load-notice" class="load-notice" hidden><div class="notice error"><p id="load-error" role="alert"></p><button type="button" data-refresh>重新加载</button></div></div>
   </section>
   <p id="error" class="notice error" role="alert"></p>
   <p id="hint" class="notice success" role="status"></p>
@@ -43,10 +38,6 @@
   <div class="list-footer"><span>随风 relay</span><span id="updated" role="status"></span></div>
   {{template "noscript"}}
 </main>
-<dialog id="opening-node" aria-labelledby="opening-title">
-  <h2 id="opening-title">正在进入 <span id="opening-name"></span>…</h2>
-  <button id="cancel-opening" type="button">返回节点列表</button>
-</dialog>
 <template id="node-template">
   <li class="node">
     <div class="node-main">
@@ -89,13 +80,6 @@ const errorElement = document.getElementById("error");
 const hintElement = document.getElementById("hint");
 const loadError = document.getElementById("load-error");
 const refreshButton = document.getElementById("refresh");
-const openingNode = document.getElementById("opening-node");
-document.getElementById("cancel-opening").addEventListener("click", () => {
-  window.stop();
-  openingNode.close();
-});
-openingNode.addEventListener("cancel", () => window.stop());
-window.addEventListener("pageshow", () => { if (openingNode.open) openingNode.close(); });
 const rows = new Map();
 let loaded = false;
 let pendingLoad = null;
@@ -123,7 +107,7 @@ function syncLauncherNodes(nodes) {
     }
   } catch {}
 }
-function render(nodes) {
+function render(nodes, keepOrder) {
   document.getElementById("count").textContent = nodes.filter(node => node.status === "online").length + " 台在线　/　共 " + nodes.length + " 台设备";
   document.getElementById("list-heading").hidden = !nodes.length;
   const ids = new Set(nodes.map(node => node.id));
@@ -148,9 +132,6 @@ function render(nodes) {
             event.preventDefault();
             hintElement.textContent = "";
             errorElement.textContent = "节点当前离线。请在设备上启动 MindFS，连接后再打开。";
-          } else if (!event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-            document.getElementById("opening-name").textContent = row.node.name || row.node.id;
-            openingNode.showModal();
           }
         });
       }
@@ -178,23 +159,25 @@ function render(nodes) {
     const lastSeen = row.querySelector(".last-seen");
     lastSeen.textContent = node.last_seen_at ? relativeTime(node.last_seen_at) : "从未连接";
     lastSeen.title = node.last_seen_at && Number.isFinite(Date.parse(node.last_seen_at)) ? new Date(node.last_seen_at).toLocaleString() : "";
-    // Reuse rows so background refresh does not discard keyboard focus.
-    if (nodesElement.children[index] !== row) nodesElement.insertBefore(row, nodesElement.children[index] || null);
+    // Polls update rows in place; only an explicit reload applies the latest sort.
+    if (keepOrder) {
+      if (!row.parentElement) nodesElement.append(row);
+    } else if (nodesElement.children[index] !== row) nodesElement.insertBefore(row, nodesElement.children[index] || null);
   });
 }
 function api(path, init) { return Relay.request(path, init, true); }
-function load() {
-  if (!pendingLoad) pendingLoad = loadNodes().finally(() => { pendingLoad = null; });
+function load(keepOrder = false) {
+  if (!pendingLoad) pendingLoad = loadNodes(keepOrder).finally(() => { pendingLoad = null; });
   return pendingLoad;
 }
-async function loadNodes() {
+async function loadNodes(keepOrder) {
   refreshButton.disabled = true;
   refreshButton.setAttribute("aria-busy", "true");
   try {
     const nodes = await api("/api/nodes");
     if (!Array.isArray(nodes)) throw new Error("invalid_response");
     syncLauncherNodes(nodes);
-    render(nodes);
+    render(nodes, keepOrder);
     loaded = true;
     loadError.textContent = "";
     document.getElementById("load-notice").hidden = true;
@@ -230,7 +213,6 @@ function openNodeDialog(kind, node, trigger) {
 }
 for (const dialog of document.querySelectorAll("dialog")) {
   const form = dialog.querySelector("form");
-  if (!form) continue;
   const error = dialog.querySelector('[role="alert"]');
   for (const button of dialog.querySelectorAll("[data-close]")) {
     button.addEventListener("click", () => { if (!dialog.submitting) dialog.close(); });
@@ -305,7 +287,7 @@ document.addEventListener("keydown", event => {
   const menu = document.querySelector(".menu[open]");
   if (menu) { menu.open = false; menu.querySelector("summary").focus(); }
 });
-refreshButton.addEventListener("click", load);
+refreshButton.addEventListener("click", () => load());
 document.getElementById("change-password").addEventListener("click", () => {
   const dialog = document.getElementById("password-dialog");
   dialog.returnFocus = document.querySelector(".account-menu summary");
@@ -324,7 +306,7 @@ api("/api/auth/me").then(user => {
   document.getElementById("avatar").textContent = name.slice(0, 1).toUpperCase() || "M";
 }).catch(() => {});
 load();
-window.setInterval(load,15000);
+window.setInterval(() => load(true), 15000);
 </script>
 </body>
 </html>

@@ -108,7 +108,7 @@ func TestBrowserRecoveryRoutesRequireLogin(t *testing.T) {
 	if authorized.Code != http.StatusOK || !strings.Contains(authorized.Body.String(), `api("/api/nodes")`) {
 		t.Fatalf("authorized nodes response = %d body=%q", authorized.Code, authorized.Body.String())
 	}
-	for _, contract := range []string{"/n/", "MindFSLauncherNodeSync", "节点当前离线。", "setInterval(load,15000)"} {
+	for _, contract := range []string{"/n/", "MindFSLauncherNodeSync", "节点当前离线。", "setInterval(() => load(true), 15000)"} {
 		if !strings.Contains(authorized.Body.String(), contract) {
 			t.Fatalf("authorized nodes page missing %q", contract)
 		}
