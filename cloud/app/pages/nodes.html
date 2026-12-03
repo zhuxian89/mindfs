@@ -2,9 +2,18 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>我的节点 · 随风 relay</title>
   {{template "styles"}}
+  <style>
+    /* Match /n/ before navigation so WKWebView keeps the same scroll insets. */
+    body {
+      padding: var(--mindfs-safe-area-top, env(safe-area-inset-top, 0px))
+               env(safe-area-inset-right, 0px)
+               var(--mindfs-safe-area-bottom, env(safe-area-inset-bottom, 0px))
+               env(safe-area-inset-left, 0px);
+    }
+  </style>
 </head>
 <body>
 <header class="topbar">
