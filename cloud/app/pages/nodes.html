@@ -13,6 +13,9 @@
                var(--mindfs-safe-area-bottom, env(safe-area-inset-bottom, 0px))
                env(safe-area-inset-left, 0px);
     }
+    .node:not(.offline):is(.is-selected, :has(a:active)) { background: var(--mint); }
+    .node.is-selected .node-name { text-decoration: underline; }
+    .node.is-selected .open-node { background: var(--primary); color: var(--on-primary, #f9fcf2); }
   </style>
 </head>
 <body>
@@ -90,6 +93,10 @@ const hintElement = document.getElementById("hint");
 const loadError = document.getElementById("load-error");
 const refreshButton = document.getElementById("refresh");
 const rows = new Map();
+function clearNodeSelection() {
+  nodesElement.querySelector(".is-selected")?.classList.remove("is-selected");
+}
+window.addEventListener("pageshow", clearNodeSelection);
 let loaded = false;
 let pendingLoad = null;
 function nodeURL(node) { return "/n/" + encodeURIComponent(String(node.id || "").trim()) + "/"; }
@@ -141,6 +148,9 @@ function render(nodes, keepOrder) {
             event.preventDefault();
             hintElement.textContent = "";
             errorElement.textContent = "节点当前离线。请在设备上启动 MindFS，连接后再打开。";
+          } else if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            clearNodeSelection();
+            row.classList.add("is-selected");
           }
         });
       }
@@ -149,6 +159,7 @@ function render(nodes, keepOrder) {
     const name = String(node.name || node.id || "未命名节点");
     const online = node.status === "online";
     row.classList.toggle("offline", !online);
+    if (!online) row.classList.remove("is-selected");
     row.querySelector("summary").setAttribute("aria-label", "节点操作：" + name);
     row.querySelector(".open-label").textContent = online ? "打开" : "离线";
     const link = row.querySelector(".node-name");
