@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>我的节点 · 随风 relay</title>
   {{template "styles"}}
+  <style>
+    #opening-node { margin: auto; text-align: center; animation: none; }
+    #opening-node::backdrop { background: var(--bg, #edf2e8); }
+    #opening-title { overflow-wrap: anywhere; margin: 0 0 20px; }
+  </style>
 </head>
 <body>
 <header class="topbar">
@@ -38,6 +43,10 @@
   <div class="list-footer"><span>随风 relay</span><span id="updated" role="status"></span></div>
   {{template "noscript"}}
 </main>
+<dialog id="opening-node" aria-labelledby="opening-title">
+  <h2 id="opening-title">正在进入 <span id="opening-name"></span>…</h2>
+  <button id="cancel-opening" type="button">返回节点列表</button>
+</dialog>
 <template id="node-template">
   <li class="node">
     <div class="node-main">
@@ -80,6 +89,13 @@ const errorElement = document.getElementById("error");
 const hintElement = document.getElementById("hint");
 const loadError = document.getElementById("load-error");
 const refreshButton = document.getElementById("refresh");
+const openingNode = document.getElementById("opening-node");
+document.getElementById("cancel-opening").addEventListener("click", () => {
+  window.stop();
+  openingNode.close();
+});
+openingNode.addEventListener("cancel", () => window.stop());
+window.addEventListener("pageshow", () => { if (openingNode.open) openingNode.close(); });
 const rows = new Map();
 let loaded = false;
 let pendingLoad = null;
@@ -132,6 +148,9 @@ function render(nodes) {
             event.preventDefault();
             hintElement.textContent = "";
             errorElement.textContent = "节点当前离线。请在设备上启动 MindFS，连接后再打开。";
+          } else if (!event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            document.getElementById("opening-name").textContent = row.node.name || row.node.id;
+            openingNode.showModal();
           }
         });
       }
@@ -211,6 +230,7 @@ function openNodeDialog(kind, node, trigger) {
 }
 for (const dialog of document.querySelectorAll("dialog")) {
   const form = dialog.querySelector("form");
+  if (!form) continue;
   const error = dialog.querySelector('[role="alert"]');
   for (const button of dialog.querySelectorAll("[data-close]")) {
     button.addEventListener("click", () => { if (!dialog.submitting) dialog.close(); });
