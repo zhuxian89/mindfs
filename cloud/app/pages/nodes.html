@@ -54,8 +54,8 @@
   <li class="node">
     <div class="node-main">
       <div class="node-icon">{{template "node-icon"}}</div>
-      <div class="node-title"><a class="node-name"></a><p class="node-id"></p></div>
-      <details class="menu node-menu"><summary aria-label="节点操作">{{template "more-icon"}}</summary><div class="menu-panel"><button class="rename" type="button">重命名</button><button class="danger remove" type="button">删除节点</button></div></details>
+      <div class="node-title"><a class="node-name"></a><p class="node-id"></p><p class="restart-result" role="status"></p></div>
+      <details class="menu node-menu"><summary aria-label="节点操作">{{template "more-icon"}}</summary><div class="menu-panel"><button class="rename" type="button">重命名</button><button class="restart" type="button" hidden>重启网关</button><button class="danger remove" type="button">删除节点</button></div></details>
     </div>
     <div class="node-state"><span class="status"></span><span class="last-seen"></span></div>
     <a class="button open-node"><span class="open-label">打开</span>{{template "arrow-icon"}}</a>
@@ -68,6 +68,14 @@
     <div class="field"><label for="rename-name">节点名称</label><input id="rename-name" name="name" autocomplete="off" required autofocus></div>
     <p class="notice error" role="alert"></p>
     <div class="dialog-actions"><button type="button" data-close>取消</button><button type="submit" class="primary">保存名称</button></div>
+  </form>
+</dialog>
+<dialog id="restart-dialog" aria-labelledby="restart-title" aria-describedby="restart-description">
+  <div class="dialog-heading"><h2 id="restart-title">重启网关？</h2><button class="close-button" type="button" data-close aria-label="关闭">{{template "close-icon"}}</button></div>
+  <p id="restart-description" class="subtext">「<strong id="restart-name"></strong>」的远程连接会短暂中断，本地 Agent 任务会继续运行。</p>
+  <form class="form">
+    <p class="notice error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" data-close autofocus>取消</button><button type="submit" class="primary">重启网关</button></div>
   </form>
 </dialog>
 <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
@@ -141,6 +149,7 @@ function render(nodes, keepOrder) {
       row = document.getElementById("node-template").content.firstElementChild.cloneNode(true);
       rows.set(node.id, row);
       row.querySelector(".rename").addEventListener("click", () => openNodeDialog("rename", row.node, row.querySelector("summary")));
+      row.querySelector(".restart").addEventListener("click", () => openNodeDialog("restart", row.node, row.querySelector("summary")));
       row.querySelector(".remove").addEventListener("click", () => openNodeDialog("delete", row.node, row.querySelector("summary")));
       for (const link of row.querySelectorAll("a")) {
         link.addEventListener("click", event => {
@@ -172,6 +181,9 @@ function render(nodes, keepOrder) {
     row.querySelector(".open-node").setAttribute("aria-label", "打开节点：" + name + (online ? "" : "（离线）"));
     row.querySelector(".rename").setAttribute("aria-label", "重命名：" + name);
     row.querySelector(".remove").setAttribute("aria-label", "删除：" + name);
+    const restart = row.querySelector(".restart");
+    restart.hidden = !online || !node.gateway_instance;
+    restart.setAttribute("aria-label", "重启网关：" + name);
     const status = row.querySelector(".status");
     status.textContent = online ? "在线" : "离线";
     status.classList.toggle("online", online);
@@ -218,12 +230,44 @@ async function loadNodes(keepOrder) {
     refreshButton.removeAttribute("aria-busy");
   }
 }
+async function restartGateway(node) {
+  const row = rows.get(node.id);
+  if (!row) return;
+  const button = row.querySelector(".restart");
+  const result = row.querySelector(".restart-result");
+  button.disabled = true;
+  result.classList.remove("failed");
+  result.textContent = "正在重启网关…";
+  try {
+    await api("/api/nodes/" + encodeURIComponent(node.id) + "/restart-gateway",
+      Relay.json("POST", {gateway_instance: node.gateway_instance}));
+    // Windows Task Scheduler waits a minute before restarting a failed job.
+    const deadline = Date.now() + 100000;
+    while (row.isConnected && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      await load();
+      const current = row.node;
+      if (current.status === "online" && current.gateway_instance && current.gateway_instance !== node.gateway_instance) {
+        result.textContent = "网关已重启，设备已上线。";
+        return;
+      }
+    }
+    result.classList.add("failed");
+    result.textContent = "等待网关重新上线超时，请检查设备上的网关服务。";
+  } catch (error) {
+    result.classList.add("failed");
+    result.textContent = Relay.message(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
 function openNodeDialog(kind, node, trigger) {
   const dialog = document.getElementById(kind + "-dialog");
   dialog.node = node;
   dialog.returnFocus = trigger;
   closeMenus();
   if (kind === "rename") dialog.querySelector("input").value = String(node.name || "");
+  else if (kind === "restart") document.getElementById("restart-name").textContent = node.name || node.id;
   else {
     document.getElementById("delete-name").textContent = String(node.name || node.id);
     document.getElementById("delete-id").textContent = String(node.id || "");
@@ -248,6 +292,11 @@ for (const dialog of document.querySelectorAll("dialog")) {
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (dialog.submitting) return;
+    if (dialog.id === "restart-dialog") {
+      restartGateway(dialog.node);
+      dialog.close();
+      return;
+    }
     error.textContent = "";
     form.querySelectorAll("[aria-invalid]").forEach(input => input.removeAttribute("aria-invalid"));
     const data = Object.fromEntries(new FormData(form));

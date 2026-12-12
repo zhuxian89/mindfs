@@ -81,7 +81,11 @@ func (h *Handler) ServeAuthenticated(w http.ResponseWriter, r *http.Request, nod
 		return
 	}
 	started := time.Now()
-	if replaced := h.registry.Register(node.ID, connectionID, session); replaced != nil {
+	var registered RelaySession = session
+	if instance := r.Header.Get("X-Local-AI-Gateway-Instance"); instance != "" && len(instance) <= 64 {
+		registered = &gatewaySession{RelaySession: session, instance: instance, ws: ws}
+	}
+	if replaced := h.registry.Register(node.ID, connectionID, registered); replaced != nil {
 		_ = replaced.Close()
 	}
 	log.Printf("connector online node_id=%s connection_id=%s", node.ID, connectionID)

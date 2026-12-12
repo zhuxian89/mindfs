@@ -6,6 +6,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 var ErrNodeOffline = errors.New("node offline")
@@ -15,11 +17,30 @@ type RelaySession interface {
 	Close() error
 }
 
+type gatewaySession struct {
+	RelaySession
+	instance string
+	ws       *websocket.Conn
+}
+
+// Target the selected process even if the device reconnects while the dialog is open.
+func (r *Registry) RestartGateway(nodeID, instance string) error {
+	r.mu.RLock()
+	gateway, ok := r.sessions[nodeID].session.(*gatewaySession)
+	r.mu.RUnlock()
+	if !ok || gateway.instance != instance {
+		return ErrNodeOffline
+	}
+	frame := websocket.FormatCloseMessage(4101, "restart-gateway:"+instance)
+	return gateway.ws.WriteControl(websocket.CloseMessage, frame, time.Now().Add(5*time.Second))
+}
+
 type NodePresence struct {
-	NodeID       string
-	ConnectionID string
-	Online       bool
-	ConnectedAt  time.Time
+	GatewayInstance string
+	NodeID          string
+	ConnectionID    string
+	Online          bool
+	ConnectedAt     time.Time
 }
 
 type registryEntry struct {
@@ -103,11 +124,16 @@ func (r *Registry) Status(nodeID string) NodePresence {
 	if !ok {
 		return NodePresence{NodeID: nodeID}
 	}
+	var instance string
+	if gateway, ok := entry.session.(*gatewaySession); ok {
+		instance = gateway.instance
+	}
 	return NodePresence{
-		NodeID:       nodeID,
-		ConnectionID: entry.connectionID,
-		Online:       true,
-		ConnectedAt:  entry.connectedAt,
+		GatewayInstance: instance,
+		NodeID:          nodeID,
+		ConnectionID:    entry.connectionID,
+		Online:          true,
+		ConnectedAt:     entry.connectedAt,
 	}
 }
 

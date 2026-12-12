@@ -9,17 +9,19 @@ import (
 	"strings"
 	"time"
 
+	"mindfs-cloud/internal/connector"
 	"mindfs-cloud/internal/identity"
 	"mindfs-cloud/internal/store"
 )
 
 type RelayNodePayload struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Status     string     `json:"status"`
-	LastSeenAt *time.Time `json:"last_seen_at"`
-	BaseURL    string     `json:"base_url"`
-	createdAt  time.Time
+	GatewayInstance string     `json:"gateway_instance,omitempty"`
+	ID              string     `json:"id"`
+	Name            string     `json:"name"`
+	Status          string     `json:"status"`
+	LastSeenAt      *time.Time `json:"last_seen_at"`
+	BaseURL         string     `json:"base_url"`
+	createdAt       time.Time
 }
 
 func (a *App) handleRelayNodesList(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +88,39 @@ func (a *App) handleRelayNodeRename(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, a.relayNodePayload(node))
 }
 
+func (a *App) handleGatewayRestart(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.authorizeRelayWrite(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		Instance string `json:"gateway_instance"`
+	}
+	if err := decodeJSON(r, &input); err != nil || input.Instance == "" {
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	node, err := a.store.GetNode(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (node.OwnerUserID != user.ID || node.Status != "active")) {
+		respondJSON(w, http.StatusNotFound, map[string]string{"error": "node_not_found"})
+		return
+	}
+	if err != nil {
+		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "request_failed"})
+		return
+	}
+	if err := a.registry.RestartGateway(node.ID, input.Instance); err != nil {
+		if errors.Is(err, connector.ErrNodeOffline) {
+			respondJSON(w, http.StatusConflict, map[string]string{"error": "gateway_changed"})
+			return
+		}
+		log.Printf("gateway restart write failed node_id=%s: %v", node.ID, err)
+		respondJSON(w, http.StatusBadGateway, map[string]string{"error": "gateway_restart_failed"})
+		return
+	}
+	respondJSON(w, http.StatusAccepted, map[string]bool{"accepted": true})
+}
+
 func (a *App) handleRelayNodeDelete(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.authorizeRelayWrite(w, r)
 	if !ok {
@@ -120,16 +155,18 @@ func (a *App) authorizeRelayWrite(w http.ResponseWriter, r *http.Request) (store
 
 func (a *App) relayNodePayload(node store.Node) RelayNodePayload {
 	status := "offline"
-	if a.registry.Status(node.ID).Online {
+	presence := a.registry.Status(node.ID)
+	if presence.Online {
 		status = "online"
 	}
 	return RelayNodePayload{
-		ID:         node.ID,
-		Name:       node.Name,
-		Status:     status,
-		LastSeenAt: node.LastSeenAt,
-		BaseURL:    a.publicNodeURL(node.ID),
-		createdAt:  node.CreatedAt,
+		GatewayInstance: presence.GatewayInstance,
+		ID:              node.ID,
+		Name:            node.Name,
+		Status:          status,
+		LastSeenAt:      node.LastSeenAt,
+		BaseURL:         a.publicNodeURL(node.ID),
+		createdAt:       node.CreatedAt,
 	}
 }
 

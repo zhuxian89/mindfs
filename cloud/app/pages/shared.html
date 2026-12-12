@@ -199,6 +199,9 @@ label { color: var(--control-text, #42623c); font-size: 13px; font-weight: 500; 
 .node-name:hover { text-decoration: underline; }
 .node-id { color: var(--muted); font-size: 11px; line-height: 1.7; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
 .node-title .node-id { margin-top: 7px; }
+.restart-result { font-size: 12px; color: var(--muted); margin-top: 5px; }
+.restart-result:empty { display: none; }
+.restart-result.failed { color: var(--danger); }
 .node-state { display: contents; }
 .status { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 11px; line-height: 1.5; font-weight: 550; white-space: nowrap; width: 67px; padding: 5px 9px; border: 1px solid var(--surface-line, #dbe3d4); border-radius: 4px; color: var(--secondary-text, #5b7051); background: var(--subtle-bg, #f1f4ec); }
 .status::before { content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
@@ -412,6 +415,8 @@ const Relay = {
       invalid_current_password: "当前密码错误，请重新输入。",
       invalid_node_name: "请输入有效的节点名称。",
       node_not_found: "该节点已不存在，请刷新列表。",
+      gateway_changed: "网关已离线或进程已变更，请刷新节点列表。",
+      gateway_restart_failed: "重启指令发送失败，请检查节点连接。",
       invalid_bind_code: "绑定链接无效，请从设备重新发起绑定。",
       bind_expired: "绑定链接已过期，请从设备重新发起绑定。",
       bind_revoked: "此次绑定已被拒绝，请从设备重新发起绑定。",

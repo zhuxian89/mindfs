@@ -153,6 +153,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/nodes", a.handleRelayNodesList)
 	mux.HandleFunc("PATCH /api/nodes/{id}", a.handleRelayNodeRename)
 	mux.HandleFunc("DELETE /api/nodes/{id}", a.handleRelayNodeDelete)
+	mux.HandleFunc("POST /api/nodes/{id}/restart-gateway", a.handleGatewayRestart)
 	mux.HandleFunc("GET /bind", a.handleBindPage)
 	mux.HandleFunc("GET /api/bind/poll", a.handleBindPoll)
 	mux.HandleFunc("GET /api/bind/status", a.handleBindStatus)
